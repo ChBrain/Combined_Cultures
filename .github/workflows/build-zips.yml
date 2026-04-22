@@ -1,0 +1,44 @@
+name: Build Zips by Bundesland
+
+on:
+  workflow_dispatch:
+  release:
+    types: [created]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build zips
+        run: |
+          mkdir -p dist
+
+          for bl in bavarian berlin brandenburg bremen bw hamburg hesse lower_saxony mv nrw rlp saarland sa saxon schleswig_holstein thuringian; do
+            echo "Zipping ${bl}..."
+            zip -r dist/combined-cultures-${bl}.zip bundeslaender/${bl}/
+          done
+
+          echo "Zipping engine..."
+          zip -r dist/combined-cultures-engine.zip engine/
+
+          echo "Zipping full..."
+          zip -r dist/combined-cultures-full.zip bundeslaender/ engine/ diaspora/
+
+      - name: Upload to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+
+      - name: Upload as artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-cultures-zips
+          path: dist/*.zip
+          retention-days: 14

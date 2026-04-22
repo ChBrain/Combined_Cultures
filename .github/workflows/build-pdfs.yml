@@ -1,0 +1,69 @@
+name: Build PDFs by Bundesland
+
+on:
+  workflow_dispatch:
+  release:
+    types: [created]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y pandoc
+          pip install weasyprint
+
+      - name: Build PDFs
+        run: |
+          mkdir -p dist
+
+          for bl in bavarian berlin brandenburg bremen bw hamburg hesse lower_saxony mv nrw rlp saarland sa saxon schleswig_holstein thuringian; do
+            echo "Building ${bl}..."
+
+            files=$(find bundeslaender/${bl} -name "*.md" | sort)
+
+            > /tmp/${bl}_combined.md
+            for f in $files; do
+              cat "$f" >> /tmp/${bl}_combined.md
+              echo -e "\n\n" >> /tmp/${bl}_combined.md
+            done
+
+            pandoc /tmp/${bl}_combined.md \
+              --from markdown-yaml_metadata_block \
+              --to pdf \
+              --pdf-engine=weasyprint \
+              --metadata title="Combined Cultures - ${bl}" \
+              --metadata date="$(date +%Y-%m-%d)" \
+              -o dist/combined-cultures-${bl}.pdf
+          done
+
+          echo "Building full..."
+          cat /tmp/bavarian_combined.md /tmp/berlin_combined.md /tmp/brandenburg_combined.md /tmp/bremen_combined.md /tmp/bw_combined.md /tmp/hamburg_combined.md /tmp/hesse_combined.md /tmp/lower_saxony_combined.md /tmp/mv_combined.md /tmp/nrw_combined.md /tmp/rlp_combined.md /tmp/saarland_combined.md /tmp/sa_combined.md /tmp/saxon_combined.md /tmp/schleswig_holstein_combined.md /tmp/thuringian_combined.md > /tmp/full_combined.md
+          pandoc /tmp/full_combined.md \
+            --from markdown-yaml_metadata_block \
+            --to pdf \
+            --pdf-engine=weasyprint \
+            --metadata title="Combined Cultures - All Bundeslaender" \
+            --metadata date="$(date +%Y-%m-%d)" \
+            -o dist/combined-cultures-full.pdf
+
+      - name: Upload to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.pdf
+
+      - name: Upload as artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-cultures-pdfs
+          path: dist/*.pdf
+          retention-days: 14
